@@ -1,0 +1,13 @@
+.vs/
+bin/
+obj/
+publish/
+TestResults/
+*.db
+*.db-shm
+*.db-wal
+*.user
+*.suo
+*.zip
+secrets.json
+appsettings.Local.json
