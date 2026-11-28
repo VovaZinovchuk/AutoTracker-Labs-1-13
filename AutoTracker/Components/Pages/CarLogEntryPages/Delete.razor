@@ -1,0 +1,205 @@
+@page "/carlogentries/delete"
+@using Microsoft.EntityFrameworkCore
+@using AutoTracker.Models
+@inject IDbContextFactory<AutoTracker.Data.AutoTrackerContext> DbFactory
+@inject NavigationManager NavigationManager
+@inject ILogger<Delete> Logger
+
+<PageTitle>Видалити запис — AutoTracker</PageTitle>
+
+<h1>Видалення запису</h1>
+
+@if (carlogentry is null)
+{
+    <div class="alert alert-warning" role="alert">
+        Запис не знайдено — можливо, його видалено.
+
+        <div class="mt-2">
+            <a href="/carlogentries"
+               class="btn btn-outline-primary">
+                Повернутися до журналу
+            </a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-warning" role="alert">
+        <h4 class="alert-heading">
+            Увага! Видалення запису
+        </h4>
+
+        <p>
+            Ви збираєтеся видалити запис
+            <strong>«@carlogentry.Title»</strong>.
+        </p>
+
+        <p class="mb-0">
+            Після видалення відновити його
+            через застосунок буде неможливо.
+        </p>
+    </div>
+
+    <h2>Інформація про запис</h2>
+    <hr />
+
+    <div class="mb-3">
+        <CarLogEntryCard Entry="carlogentry"
+                         Caption="Перевірте дані запису"
+                         ShowDetails="false" />
+    </div>
+
+    <dl class="row">
+        <dt class="col-sm-3">Назва</dt>
+        <dd class="col-sm-9">
+            @carlogentry.Title
+        </dd>
+
+        <dt class="col-sm-3">Автомобіль</dt>
+        <dd class="col-sm-9">
+            @(carlogentry.Vehicle?.Name ?? "Не вказано")
+        </dd>
+
+        <dt class="col-sm-3">Категорія</dt>
+        <dd class="col-sm-9">
+            @(carlogentry.CarCategory?.Name ?? "Не вказано")
+        </dd>
+
+        <dt class="col-sm-3">Дата</dt>
+        <dd class="col-sm-9">
+            @(carlogentry.EntryDate?.ToString("dd.MM.yyyy")
+                    ?? "Не вказано")
+    </dd>
+
+        <dt class="col-sm-3">Вартість</dt>
+        <dd class="col-sm-9">
+            @(carlogentry.TotalCost?.ToString("N2") ?? "0,00") грн
+        </dd>
+    </dl>
+
+@if (!Confirm)
+    {
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <a class="btn btn-warning"
+               href="@($"/carlogentries/delete?id={Id}&confirm=true")">
+                Перейти до підтвердження
+            </a>
+
+            <a href="/carlogentries"
+               class="btn btn-outline-secondary">
+                Скасувати
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-danger mt-4"
+             role="alert">
+
+            <h4>Остаточне підтвердження</h4>
+
+            <p>
+                Ви дійсно хочете назавжди
+                видалити запис
+                <strong>«@carlogentry.Title»</strong>?
+            </p>
+
+            <p class="mb-0">
+                Натисніть червону кнопку лише
+                якщо впевнені у своєму рішенні.
+            </p>
+        </div>
+
+        <EditForm method="post"
+                  Model="carlogentry"
+                  OnValidSubmit="DeleteCarLogEntry"
+                  FormName="delete"
+                  Enhance>
+
+            <DataAnnotationsValidator />
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit"
+                        class="btn btn-danger">
+                    Так, остаточно видалити
+                </button>
+
+                <a href="/carlogentries"
+                   class="btn btn-outline-secondary">
+                    Ні, залишити запис
+                </a>
+            </div>
+
+        </EditForm>
+    }
+}
+
+@code {
+    private CarLogEntry? carlogentry;
+
+    [SupplyParameterFromQuery]
+    private int Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "confirm")]
+    private bool Confirm { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var context =
+            await DbFactory.CreateDbContextAsync();
+
+        carlogentry = await context.CarLogEntries
+            .Include(x => x.Vehicle)
+            .Include(x => x.CarCategory)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == Id);
+    }
+
+    private async Task DeleteCarLogEntry()
+    {
+        // Без підтвердження видалення заборонено
+        if (!Confirm || carlogentry is null)
+        {
+            return;
+        }
+
+        await using var context =
+            await DbFactory.CreateDbContextAsync();
+
+        var entryToDelete = await context.CarLogEntries
+            .FirstOrDefaultAsync(x => x.Id == Id);
+
+        // Обробка відсутнього запису — ЛР №13
+        if (entryToDelete is null)
+        {
+            carlogentry = null;
+            return;
+        }
+
+        context.CarLogEntries.Remove(entryToDelete);
+
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            bool exists = await context.CarLogEntries
+                .AnyAsync(x => x.Id == Id);
+
+            if (!exists)
+            {
+                carlogentry = null;
+                return;
+            }
+
+            throw;
+        }
+
+        // Журналювання видалення — ЛР №13
+        Logger.LogInformation(
+            "Видалено запис {Id}", entryToDelete.Id);
+
+        NavigationManager.NavigateTo("/carlogentries");
+    }
+}

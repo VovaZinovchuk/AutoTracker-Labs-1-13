@@ -1,0 +1,304 @@
+@page "/carlogentries/create"
+@using Microsoft.Data.Sqlite
+@using Microsoft.EntityFrameworkCore
+@using AutoTracker.Models
+@inject IDbContextFactory<AutoTracker.Data.AutoTrackerContext> DbFactory
+@inject NavigationManager NavigationManager
+@inject ILogger<Create> Logger
+
+<PageTitle>Додати запис — AutoTracker</PageTitle>
+
+<h1>Додати запис до журналу</h1>
+
+<p class="text-muted">
+    Заповніть інформацію про заправку,
+    обслуговування або інші витрати автомобіля.
+</p>
+
+<hr />
+
+<div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+
+        <EditForm method="post"
+                  Model="CarLogEntry"
+                  OnValidSubmit="AddCarLogEntry"
+                  FormName="create"
+                  Enhance>
+
+            <DataAnnotationsValidator />
+
+            <ValidationSummary class="text-danger"
+                               role="alert" />
+
+            @if (error is not null)
+            {
+                <div class="alert alert-danger"
+                     role="alert">
+                    @error
+                </div>
+            }
+
+            <div class="mb-3">
+                <label for="title" class="form-label">
+                    Назва запису
+                </label>
+
+                <InputText id="title"
+                           @bind-Value="CarLogEntry.Title"
+                           class="form-control" />
+
+                <ValidationMessage For="() => CarLogEntry.Title"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="vehicle" class="form-label">
+                    Автомобіль
+                </label>
+
+                <InputSelect id="vehicle"
+                             @bind-Value="CarLogEntry.VehicleId"
+                             class="form-select">
+
+                    <option value="">
+                        -- Виберіть автомобіль --
+                    </option>
+
+                    @foreach (var vehicle in vehicles)
+                    {
+                        <option value="@vehicle.Id">
+                            @vehicle.Name
+                        </option>
+                    }
+                </InputSelect>
+
+                <ValidationMessage For="() => CarLogEntry.VehicleId"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="category" class="form-label">
+                    Категорія
+                </label>
+
+                <InputSelect id="category"
+                             @bind-Value="CarLogEntry.CarCategoryId"
+                             class="form-select">
+
+                    <option value="">
+                        -- Виберіть категорію --
+                    </option>
+
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category.Id">
+                            @category.Name
+                        </option>
+                    }
+                </InputSelect>
+
+                <ValidationMessage For="() => CarLogEntry.CarCategoryId"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="entrydate" class="form-label">
+                    Дата
+                </label>
+
+                <InputDate id="entrydate"
+                           @bind-Value="CarLogEntry.EntryDate"
+                           class="form-control" />
+
+                <ValidationMessage For="() => CarLogEntry.EntryDate"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="odometer" class="form-label">
+                    Поточний пробіг (км)
+                </label>
+
+                <InputNumber id="odometer"
+                             @bind-Value="CarLogEntry.Odometer"
+                             class="form-control" />
+
+                <ValidationMessage For="() => CarLogEntry.Odometer"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="previousodometer"
+                       class="form-label">
+                    Попередній пробіг (км)
+                </label>
+
+                <InputNumber id="previousodometer"
+                             @bind-Value="CarLogEntry.PreviousOdometer"
+                             class="form-control" />
+
+                <ValidationMessage For="() => CarLogEntry.PreviousOdometer"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="fuelliters" class="form-label">
+                    Кількість пального (л)
+                </label>
+
+                <InputNumber id="fuelliters"
+                             @bind-Value="CarLogEntry.FuelLiters"
+                             class="form-control" />
+
+                <ValidationMessage For="() => CarLogEntry.FuelLiters"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="totalcost" class="form-label">
+                    Вартість (грн)
+                </label>
+
+                <InputNumber id="totalcost"
+                             @bind-Value="CarLogEntry.TotalCost"
+                             class="form-control" />
+
+                <ValidationMessage For="() => CarLogEntry.TotalCost"
+                                   class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="fueltype" class="form-label">
+                    Тип пального
+                </label>
+
+                <InputSelect id="fueltype"
+                             @bind-Value="CarLogEntry.FuelType"
+                             class="form-select">
+
+                    <option value="">
+                        -- Виберіть тип пального --
+                    </option>
+
+                    @foreach (var fuel in Enum.GetValues<FuelType>())
+                    {
+                        <option value="@fuel">
+                            @fuel
+                        </option>
+                    }
+                </InputSelect>
+
+                <ValidationMessage For="() => CarLogEntry.FuelType"
+                                   class="text-danger" />
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit"
+                        class="btn btn-primary">
+                    Зберегти запис
+                </button>
+
+                <a href="/carlogentries"
+                   class="btn btn-outline-secondary">
+                    Скасувати
+                </a>
+            </div>
+
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm]
+    private CarLogEntry CarLogEntry { get; set; } = new();
+
+    private List<Vehicle> vehicles = new();
+    private List<CarCategory> categories = new();
+
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var context =
+            await DbFactory.CreateDbContextAsync();
+
+        vehicles = await context.Vehicles
+            .AsNoTracking()
+            .OrderBy(v => v.Name)
+            .ToListAsync();
+
+        categories = await context.CarCategories
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .ToListAsync();
+    }
+
+    private async Task AddCarLogEntry()
+    {
+        error = null;
+
+        if (!CarLogEntry.VehicleId.HasValue ||
+            !CarLogEntry.CarCategoryId.HasValue)
+        {
+            error = "Виберіть автомобіль і категорію!";
+            return;
+        }
+
+        // Перевірка пробігу
+        if (CarLogEntry.Odometer.HasValue &&
+            CarLogEntry.PreviousOdometer.HasValue &&
+            CarLogEntry.PreviousOdometer.Value >
+            CarLogEntry.Odometer.Value)
+        {
+            error =
+                "Попередній пробіг не може бути більшим за поточний!";
+            return;
+        }
+
+        await using var context =
+            await DbFactory.CreateDbContextAsync();
+
+        // Перевірка автомобіля та категорії
+        bool vehicleExists = await context.Vehicles
+            .AnyAsync(v => v.Id == CarLogEntry.VehicleId);
+
+        bool categoryExists = await context.CarCategories
+            .AnyAsync(c => c.Id == CarLogEntry.CarCategoryId);
+
+        if (!vehicleExists || !categoryExists)
+        {
+            error =
+                "Вибраний автомобіль або категорію не знайдено!";
+            return;
+        }
+
+        // Поле для пошуку з ЛР №8
+        CarLogEntry.TitleSearch =
+            CarLogEntry.Title.ToLowerInvariant();
+
+        context.CarLogEntries.Add(CarLogEntry);
+
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is SqliteException
+            { SqliteExtendedErrorCode: 2067 })
+        {
+            error =
+                "Запис із такою назвою, датою та пробігом уже існує!";
+            return;
+        }
+
+        // Журналювання створення запису — ЛР №13
+        Logger.LogInformation(
+            "Створено запис {Id}", CarLogEntry.Id);
+
+        // Повідомлення про успішне збереження
+        NavigationManager.NavigateTo(
+            "/carlogentries?saved=true");
+    }
+}
+

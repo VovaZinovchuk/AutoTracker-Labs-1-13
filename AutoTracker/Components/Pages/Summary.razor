@@ -1,0 +1,134 @@
+﻿@page "/summary"
+@using Microsoft.EntityFrameworkCore
+@using AutoTracker.Data
+@using AutoTracker.Services
+@inject IDbContextFactory<AutoTrackerContext> DbFactory
+
+<PageTitle>Зведення AutoTracker</PageTitle>
+
+<h1>Зведення витрат автомобіля</h1>
+
+<p class="text-muted">
+    Статистика заправок, обслуговування та інших витрат.
+</p>
+
+@if (isLoading)
+{
+    <p><em>Завантаження статистики...</em></p>
+}
+else if (total.Count == 0)
+{
+    <div class="alert alert-info">
+        Записів ще немає, тому підсумовувати нічого.
+        <a href="/carlogentries/create">Додайте перший запис</a>.
+    </div>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-6 mb-3">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Усього записів</h5>
+                    <h2>@total.Count</h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Загальні витрати</h5>
+                    <h2>@total.Total.ToString("N2") грн</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2>Витрати за категоріями</h2>
+
+    <table class="table table-striped table-bordered">
+        <thead>
+            <tr>
+                <th>Категорія</th>
+                <th>Кількість записів</th>
+                <th>Сума витрат (грн)</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in byCategory)
+            {
+                <tr>
+                    <td>@row.Name</td>
+                    <td>@row.Count</td>
+                    <td>@row.Total.ToString("N2")</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr class="table-secondary fw-bold">
+                <td>@total.Name</td>
+                <td>@total.Count</td>
+                <td>@total.Total.ToString("N2")</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <h2 class="mt-4">Витрати за місяцями</h2>
+
+    @if (byMonth.Count == 0)
+    {
+        <p class="text-muted">
+            Немає записів із зазначеною датою.
+        </p>
+    }
+    else
+    {
+        <table class="table table-striped table-bordered">
+            <thead>
+                <tr>
+                    <th>Місяць</th>
+                    <th>Кількість записів</th>
+                    <th>Сума витрат (грн)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in byMonth)
+                {
+                    <tr>
+                        <td>@row.Name</td>
+                        <td>@row.Count</td>
+                        <td>@row.Total.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<SummaryRow> byCategory = new();
+    private List<SummaryRow> byMonth = new();
+
+    private SummaryRow total = new("Усього", 0, 0m);
+
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        byCategory = await SummaryCalculator
+            .ByCategoryAsync(db.CarLogEntries);
+
+        byMonth = await SummaryCalculator
+            .ByMonthAsync(db.CarLogEntries);
+
+        total = await SummaryCalculator
+            .TotalAsync(db.CarLogEntries);
+
+        isLoading = false;
+    }
+}
+
