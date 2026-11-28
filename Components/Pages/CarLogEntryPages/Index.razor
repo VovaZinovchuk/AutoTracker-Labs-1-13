@@ -1,0 +1,348 @@
+@page "/carlogentries"
+@using Microsoft.EntityFrameworkCore
+@using AutoTracker.Models
+@using AutoTracker.Data
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using Microsoft.AspNetCore.WebUtilities
+@inject IDbContextFactory<AutoTrackerContext> DbFactory
+@inject IConfiguration Config
+
+<PageTitle>Журнал авто — AutoTracker</PageTitle>
+
+<h1>Журнал автомобіля</h1>
+
+<p class="text-muted">
+    Облік заправок, обслуговування та витрат автомобіля.
+</p>
+
+<p>
+    <a class="btn btn-primary"
+       href="/carlogentries/create">
+        + Додати запис
+    </a>
+</p>
+
+@if (Saved)
+{
+    <div class="alert alert-success" role="status">
+        Запис успішно збережено!
+    </div>
+}
+
+<form method="get"
+      action="/carlogentries"
+      class="row g-2 mb-3">
+
+    <div class="col-12 col-md-4">
+        <input type="text"
+               name="search"
+               value="@Search"
+               class="form-control"
+               placeholder="Пошук за назвою запису"
+               aria-label="Пошук за назвою запису" />
+    </div>
+
+    <div class="col-12 col-md-3">
+        <select name="vehicleId"
+                class="form-select"
+                aria-label="Фільтр за автомобілем">
+
+            <option value="">Усі автомобілі</option>
+
+            @foreach (var vehicle in vehicles)
+            {
+                <option value="@vehicle.Id"
+                        selected="@(VehicleId == vehicle.Id)">
+                    @vehicle.Name
+                </option>
+            }
+        </select>
+    </div>
+
+    <div class="col-12 col-md-3">
+        <select name="sort"
+                class="form-select"
+                aria-label="Сортування">
+
+            <option value=""
+                    selected="@(string.IsNullOrEmpty(Sort))">
+                За назвою
+            </option>
+
+            <option value="date"
+                    selected="@(Sort == "date")">
+                За датою (нові спочатку)
+            </option>
+
+            <option value="cost"
+                    selected="@(Sort == "cost")">
+                За вартістю (від більшої)
+            </option>
+        </select>
+    </div>
+
+    <div class="col-12 col-md-2">
+        <button type="submit"
+                class="btn btn-primary w-100">
+            Шукати
+        </button>
+    </div>
+</form>
+
+@if (isLoading)
+{
+    <p>Завантаження записів...</p>
+}
+else if (entries.Count == 0)
+{
+    @if (HasActiveFilters)
+    {
+        <div class="alert alert-info">
+            За вибраними умовами записів не знайдено.
+            Спробуйте змінити пошук або фільтр.
+
+            <div class="mt-2">
+                <a href="/carlogentries"
+                   class="btn btn-outline-primary btn-sm">
+                    Скинути фільтри
+                </a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            <h5>Журнал поки порожній</h5>
+
+            <p>
+                Записів ще немає.
+                Додайте першу заправку, ремонт
+                або іншу витрату автомобіля.
+            </p>
+
+            <a href="/carlogentries/create"
+               class="btn btn-primary">
+                Додати перший запис
+            </a>
+        </div>
+    }
+}
+else
+{
+    <p class="text-muted">
+        Знайдено записів: <strong>@entries.Count</strong>
+    </p>
+
+    <div class="table-responsive">
+        <QuickGrid Class="table table-striped table-hover"
+                   Items="@PagedEntries">
+
+            <PropertyColumn Property="x => x.Title"
+                            Title="Назва запису" />
+
+            <TemplateColumn Context="entry"
+                            Title="Автомобіль">
+                @(entry.Vehicle?.Name ?? "Не вказано")
+            </TemplateColumn>
+
+            <TemplateColumn Context="entry"
+                            Title="Категорія">
+                @(entry.CarCategory?.Name ?? "Не вказано")
+            </TemplateColumn>
+
+            <TemplateColumn Context="entry"
+                            Title="Дата">
+                @(entry.EntryDate?.ToString("dd.MM.yyyy")
+                            ?? "Не вказано")
+        </TemplateColumn>
+
+            <PropertyColumn Property="x => x.Odometer"
+                            Title="Пробіг" />
+
+            <PropertyColumn Property="x => x.PreviousOdometer"
+                            Title="Попередній пробіг" />
+
+            <PropertyColumn Property="x => x.FuelLiters"
+                            Title="Пальне (л)" />
+
+            <TemplateColumn Context="entry"
+                            Title="Вартість (грн)">
+                @(entry.TotalCost?.ToString("N2") ?? "—")
+            </TemplateColumn>
+
+            <PropertyColumn Property="x => x.FuelType"
+                            Title="Тип пального" />
+
+            <TemplateColumn Context="entry" Title="Дії">
+                <div class="d-flex flex-column gap-1">
+                    <a href="@($"/carlogentries/edit?id={entry.Id}")">
+                        Редагувати
+                    </a>
+
+                    <a href="@($"/carlogentries/details?id={entry.Id}")">
+                        Деталі
+                    </a>
+
+                    <a class="text-danger"
+                       href="@($"/carlogentries/delete?id={entry.Id}")">
+                        Видалити
+                    </a>
+                </div>
+            </TemplateColumn>
+
+        </QuickGrid>
+    </div>
+
+    <nav class="d-flex flex-wrap justify-content-between
+                    align-items-center gap-2 mt-3"
+         aria-label="Сторінки журналу">
+
+        <div>
+        @if (CurrentPage > 1)
+            {
+                <a class="btn btn-outline-secondary"
+                   href="@BuildPageUrl(CurrentPage - 1)">
+                    Назад
+                </a>
+            }
+        </div>
+
+        <span>
+            Сторінка @CurrentPage з @TotalPages
+        </span>
+
+        <div>
+            @if (CurrentPage < TotalPages)
+            {
+                <a class="btn btn-outline-secondary"
+                   href="@BuildPageUrl(CurrentPage + 1)">
+                    Далі
+                </a>
+            }
+        </div>
+
+    </nav>
+}
+
+@code {
+    private List<CarLogEntry> entries = new();
+    private List<Vehicle> vehicles = new();
+
+    private int PageSize =>
+    Math.Max(1, Config.GetValue<int>("AutoTracker:PageSize", 10));
+    private bool isLoading = true;
+
+    [SupplyParameterFromQuery]
+    public int? Page { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Search { get; set; }
+
+    [SupplyParameterFromQuery]
+    public int? VehicleId { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Sort { get; set; }
+
+    [SupplyParameterFromQuery(Name = "saved")]
+    public bool Saved { get; set; }
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(Search) ||
+        VehicleId.HasValue;
+
+    private int TotalPages =>
+        Math.Max(1, (int)Math.Ceiling(
+            entries.Count / (double)PageSize));
+
+    private int CurrentPage =>
+        Math.Clamp(Page ?? 1, 1, TotalPages);
+
+    private IQueryable<CarLogEntry> PagedEntries =>
+        entries
+            .Skip((CurrentPage - 1) * PageSize)
+            .Take(PageSize)
+            .AsQueryable();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+
+        await using var db =
+            await DbFactory.CreateDbContextAsync();
+
+        vehicles = await db.Vehicles
+            .AsNoTracking()
+            .OrderBy(v => v.Name)
+            .ToListAsync();
+
+        entries = await LoadAsync();
+
+        isLoading = false;
+    }
+
+    private async Task<List<CarLogEntry>> LoadAsync()
+    {
+        await using var db =
+            await DbFactory.CreateDbContextAsync();
+
+        var query = db.CarLogEntries
+            .Include(x => x.Vehicle)
+            .Include(x => x.CarCategory)
+            .AsNoTracking()
+            .AsQueryable();
+
+        // Пошук за назвою
+        if (!string.IsNullOrWhiteSpace(Search))
+        {
+            var searchText =
+                Search.Trim().ToLowerInvariant();
+
+            query = query.Where(x =>
+                x.TitleSearch.Contains(searchText));
+        }
+
+        // Фільтр за автомобілем
+        if (VehicleId is int vehicleId)
+        {
+            query = query.Where(x =>
+                x.VehicleId == vehicleId);
+        }
+
+        // Сортування
+        query = Sort switch
+        {
+            "date" => query.OrderByDescending(
+                x => x.EntryDate),
+
+            "cost" => query.OrderByDescending(
+                x => x.TotalCost),
+
+            _ => query.OrderBy(x => x.Title)
+        };
+
+        return await query.ToListAsync();
+    }
+
+    private string BuildPageUrl(int page)
+    {
+        var parameters =
+            new Dictionary<string, string?>
+            {
+                ["page"] = page.ToString(),
+                ["search"] = Search,
+                ["vehicleId"] = VehicleId?.ToString(),
+                ["sort"] = Sort
+            };
+
+        return QueryHelpers.AddQueryString(
+            "/carlogentries",
+            parameters
+                .Where(p => !string.IsNullOrEmpty(p.Value))
+                .ToDictionary(
+                    p => p.Key,
+                    p => p.Value)
+        );
+    }
+}
+
