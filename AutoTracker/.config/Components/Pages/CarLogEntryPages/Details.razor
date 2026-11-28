@@ -1,0 +1,136 @@
+@page "/carlogentries/details"
+@using Microsoft.EntityFrameworkCore
+@using AutoTracker.Models
+@inject IDbContextFactory<AutoTracker.Data.AutoTrackerContext> DbFactory
+
+<PageTitle>Деталі запису — AutoTracker</PageTitle>
+
+<h1>Деталі запису</h1>
+
+@if (isLoading)
+{
+    <div class="alert alert-info">
+        Завантаження запису...
+    </div>
+}
+else if (carlogentry is null)
+{
+    <div class="alert alert-warning" role="alert">
+        Запис не знайдено — можливо, його видалено.
+
+        <div class="mt-2">
+            <a href="/carlogentries"
+               class="btn btn-outline-primary">
+                Повернутися до журналу
+            </a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header">
+            <h4 class="mb-0">@carlogentry.Title</h4>
+        </div>
+
+        <div class="card-body">
+            <dl class="row mb-0">
+
+                <dt class="col-sm-4">Назва запису</dt>
+                <dd class="col-sm-8">
+                    @carlogentry.Title
+                </dd>
+
+                <dt class="col-sm-4">Автомобіль</dt>
+                <dd class="col-sm-8">
+                    @(carlogentry.Vehicle?.Name ?? "Не вказано")
+                </dd>
+
+                <dt class="col-sm-4">Категорія</dt>
+                <dd class="col-sm-8">
+                    @(carlogentry.CarCategory?.Name ?? "Не вказано")
+                </dd>
+
+                <dt class="col-sm-4">Дата</dt>
+                <dd class="col-sm-8">
+                    @(carlogentry.EntryDate?.ToString("dd.MM.yyyy")
+                                    ?? "Не вказано")
+            </dd>
+
+                <dt class="col-sm-4">Поточний пробіг</dt>
+                <dd class="col-sm-8">
+                    @FormatValue(carlogentry.Odometer, "N0", "км")
+                </dd>
+
+                <dt class="col-sm-4">Попередній пробіг</dt>
+                <dd class="col-sm-8">
+                    @FormatValue(carlogentry.PreviousOdometer, "N0", "км")
+                </dd>
+
+                <dt class="col-sm-4">Кількість пального</dt>
+                <dd class="col-sm-8">
+                    @FormatValue(carlogentry.FuelLiters, "N2", "л")
+                </dd>
+
+                <dt class="col-sm-4">Вартість</dt>
+                <dd class="col-sm-8 fw-bold">
+                    @FormatValue(carlogentry.TotalCost, "N2", "грн")
+                </dd>
+
+                <dt class="col-sm-4">Тип пального</dt>
+                <dd class="col-sm-8">
+                    @(carlogentry.FuelType?.ToString() ?? "Не вказано")
+                </dd>
+
+            </dl>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <a class="btn btn-primary"
+           href="@($"/carlogentries/edit?id={carlogentry.Id}")">
+            Редагувати
+        </a>
+
+        <a class="btn btn-outline-secondary"
+           href="/carlogentries">
+            Назад до журналу
+        </a>
+    </div>
+}
+
+@code {
+    private CarLogEntry? carlogentry;
+    private bool isLoading = true;
+
+    [SupplyParameterFromQuery]
+    private int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+
+        await using var context =
+            await DbFactory.CreateDbContextAsync();
+
+        carlogentry = await context.CarLogEntries
+            .Include(x => x.Vehicle)
+            .Include(x => x.CarCategory)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == Id);
+
+        isLoading = false;
+    }
+
+    private static string FormatValue(
+        object? value, string format, string unit)
+    {
+        if (value is null)
+            return "Не вказано";
+
+        if (value is IFormattable number)
+            return $"{number.ToString(format, null)} {unit}";
+
+        return $"{value} {unit}";
+    }
+}

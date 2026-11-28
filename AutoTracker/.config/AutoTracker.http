@@ -1,0 +1,18 @@
+﻿
+@host = http://localhost:5141
+
+### Усі записи журналу
+GET {{host}}/api/carlogentries
+Accept: application/json
+
+### Окремий запис
+GET {{host}}/api/carlogentries/2
+Accept: application/json
+
+### Неіснуючий запис
+GET {{host}}/api/carlogentries/99999
+Accept: application/json
+
+### Зведення витрат
+GET {{host}}/api/summary
+Accept: application/json

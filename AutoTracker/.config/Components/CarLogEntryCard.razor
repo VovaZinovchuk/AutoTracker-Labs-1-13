@@ -1,0 +1,35 @@
+﻿
+<div class="card mb-3">
+    <div class="card-body">
+
+        @if (!string.IsNullOrEmpty(Caption))
+        {
+            <h5 class="card-title">@Caption</h5>
+        }
+
+        <h6>@Entry.Title</h6>
+
+        <p>Дата: @(Entry.EntryDate?.ToString("dd.MM.yyyy") ?? "Не вказано")</p>
+        <p>Вартість: @Entry.TotalCost грн</p>
+
+        @if (ShowDetails)
+        {
+            <p>Пробіг: @Entry.Odometer км</p>
+            <p>Попередній пробіг: @Entry.PreviousOdometer км</p>
+            <p>Пальне: @Entry.FuelLiters л</p>
+            <p>Тип пального: @Entry.FuelType</p>
+        }
+
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CarLogEntry Entry { get; set; } = default!;
+
+    [Parameter]
+    public string? Caption { get; set; }
+
+    [Parameter]
+    public bool ShowDetails { get; set; } = true;
+}
